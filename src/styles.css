@@ -46,3 +46,20 @@ marker path { fill: #6b7480; }
 table { border-collapse: collapse; width: 100%; font-size: .8rem; }
 th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
 summary { cursor: pointer; margin: 8px 0 4px; font-size: .85rem; }
+.scenarios { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.scenarios legend { font-weight: 600; font-size: .9rem; }
+.legend .sep { font-weight: 600; }
+.roster th, .roster td { white-space: nowrap; vertical-align: top; }
+.roster td i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; border: 1px solid #0002; }
+.roster small { display: block; color: var(--muted); }
+.roster .group { background: #eef0f3; }
+.roster .current { background: #eef5fd; }
+.roster td.off { color: var(--muted); }
+.roster td.sick { background: #fdecec; color: #a4262c; }
+.roster td.overtime { background: #fdf0e9; }
+.roster td.recall { background: #e8f1fc; }
+.roster td.temp { background: #f3ebfa; }
+.solutions { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 20px; }
+.solutions ul { margin: 4px 0; padding-left: 18px; font-size: .85rem; }
+.zone { fill: #fdf3f3; stroke: #e34948; stroke-dasharray: 4 4; }
+.late-zone { fill: #fdf0e9; }

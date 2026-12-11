@@ -1,157 +1,157 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as k from './iso/iso-kit.mjs';
 import './iso/iso.css';
-import { TRUCKS, RULES, hhmm } from './schedule.js';
-import { COLORS } from './theme.js';
+import { hhmm } from './schedule.js';
+import { scene, paintOrder, LANE, PARK_Y } from './motion.js';
+import { COLORS, ROLE_COLORS, STATUS_COLORS } from './theme.js';
 
-const W = 760, H = 470;
+const W = 900, H = 520;
+const PLATE = { x: -192, y: -138, w: 482, d: 254, r: 10 };
 const P = k.fitProjection(
-  [...k.boxCorners({ x: -180, y: -125, w: 360, d: 240, r: 0 }, -14, 0), [-165, -118, 52], [170, -103, 108], [35, -103, 108]],
-  W, H, { pad: 14, azimuth: 40 },
+  [...k.boxCorners(PLATE, -14, 0), [-188, -132, 50], [254, -118, 112], [70, -118, 112]],
+  W, H, { pad: 8, azimuth: 68, elevation: 42 },
 );
 const S = (paths, style) => k.solidSvg(paths, style);
 const L = (d, style) => k.lineSvg(d, style);
 const box = (x, y, w, d, z, h, style, r = 1) => S(k.slabOf({ x, y, w, d, r }, z, h, P, 3, 0.4), style);
 const pt = (p) => k.iso(p, P);
 const poly = (points) => k.pathOf(points.map(pt), true);
+const floorText = (x, y, z, text, size = 9) => k.faceTextSvg(k.topMatrix([x, y], z, P), text, { size, tone: 'hi', anchor: 'middle' });
+const tinted = (color, svg) => `<g style="--anatomy-paper:${color};--anatomy-top:${color};--anatomy-shade-0:${color};--anatomy-shade-1:${color}cc;--anatomy-shade-2:${color}dd;--anatomy-shade-3:${color}bb">${svg}</g>`;
 
-const BAYS = { T1: 40, T2: 70, T3: 100, T4: 130, T5: 160 };
-const DOCKS = [-115, -48];
-const PARK_Y = -14, GATE_Y = 80;
-const BOARD = { x: 36, y: -103, w: 134, z: 38, h: 68, face: -97.8 };
-const COL = (BOARD.w - 18) / (RULES.close - RULES.open);
-const ROW = (BOARD.h - 14) / TRUCKS.length;
-const colX = (hour) => BOARD.x + 15 + (hour - RULES.open) * COL;
-const rowZ = (i) => BOARD.z + BOARD.h - 8 - (i + 1) * ROW;
+const BOARD = { x: 72, y: -118, w: 182, z: 34, h: 76, face: -112.8 };
+const HOURS = [5, 22];
+const COL = (BOARD.w - 20) / (HOURS[1] - HOURS[0]);
+const colX = (hour) => BOARD.x + 16 + (hour - HOURS[0]) * COL;
 
-function scenery() {
-  const plate = { x: -180, y: -125, w: 360, d: 240, r: 10 };
-  const out = [`<path class="iso-halo" d="${k.haloOf(plate, -12, 12, P)}"/>`, S(k.slabOf(plate, -12, 12, P, 8, 1.6), { tone: 'mid' })];
-  // road and gate
-  out.push(box(-172, 66, 344, 40, 0, 0.6, { tone: 'lo', crease: 'none' }));
-  out.push(L(k.segment([-166, 86, 0.6], [166, 86, 0.6], P), { tone: 'mid', dashed: true }));
-  // parking bays
-  out.push(L(Object.values(BAYS).concat(190).map((x) => k.segment([x - 15, -42, 0], [x - 15, 20, 0], P)).join(''), { tone: 'lo' }));
-  // hall walls
-  out.push(box(-168, -118, 178, 5, 0, 52, { tone: 'mid' }));
-  out.push(box(-168, -113, 5, 62, 0, 52, { tone: 'mid' }));
-  out.push(L([14, 26, 38].map((z) => k.segment([-163, -113, z], [10, -113, z], P)).join(''), { tone: 'faint' }));
-  // board
-  for (const x of [BOARD.x + 6, BOARD.x + BOARD.w - 10]) out.push(box(x, BOARD.y, 4, 4, 0, BOARD.z, { tone: 'lo' }));
+function backdrop(rows) {
+  const out = [`<path class="iso-halo" d="${k.haloOf(PLATE, -12, 12, P)}"/>`, S(k.slabOf(PLATE, -12, 12, P, 8, 1.6), { tone: 'mid' })];
+  out.push(box(-186, 62, 470, 46, 0, 0.6, { tone: 'lo', crease: 'none' }));
+  out.push(L(k.segment([-180, 85, 0.6], [278, 85, 0.6], P), { tone: 'mid', dashed: true }));
+  // lane markings: one lane per truck, so trucks never cross
+  const lanes = [LANE.in, ...LANE.docks, ...Object.values(LANE.bays)];
+  out.push(L(lanes.flatMap((x) => [x - 14, x + 14]).map((x) => k.segment([x, -32, 0], [x, 22, 0], P)).join(''), { tone: 'lo' }));
+  out.push(floorText(LANE.in, 34, 0, '▼ IN'), ...LANE.docks.map((x, i) => floorText(x, 34, 0, `▲ D${i + 1}`)));
+  out.push(box(-190, -132, 214, 5, 0, 48, { tone: 'mid' }), box(-190, -127, 5, 40, 0, 48, { tone: 'mid' }));
+  out.push(L([14, 26, 38].map((z) => k.segment([-185, -127, z], [24, -127, z], P)).join(''), { tone: 'faint' }));
+  // timetable board
+  for (const x of [BOARD.x + 8, BOARD.x + BOARD.w - 12]) out.push(box(x, BOARD.y, 4, 4, 0, BOARD.z, { tone: 'lo' }));
   out.push(box(BOARD.x, BOARD.y, BOARD.w, 5, BOARD.z, BOARD.h, { tone: 'mid' }));
-  const text = (x, z, s, anchor) => k.faceTextSvg(k.sideMatrix([x, BOARD.face], z, P, 'left'), s, { size: 5.5, anchor, tone: 'hi' });
-  TRUCKS.forEach((t, i) => {
-    out.push(text(BOARD.x + 3, rowZ(i) + 2.5, t.id));
-    out.push(L(k.segment([BOARD.x + 13, BOARD.face, rowZ(i)], [BOARD.x + BOARD.w - 3, BOARD.face, rowZ(i)], P), { tone: 'faint' }));
+  const text = (x, z, s) => k.faceTextSvg(k.sideMatrix([x, BOARD.face], z, P, 'left'), s, { size: 6, tone: 'hi' });
+  const row = (BOARD.h - 14) / rows.length;
+  rows.forEach((id, i) => {
+    const z = BOARD.z + BOARD.h - 9 - (i + 1) * row;
+    out.push(text(BOARD.x + 3, z + 2, id), L(k.segment([BOARD.x + 14, BOARD.face, z], [BOARD.x + BOARD.w - 3, BOARD.face, z], P), { tone: 'faint' }));
   });
-  for (let h = RULES.open; h < RULES.close; h += 3) out.push(text(colX(h), BOARD.z + BOARD.h - 6, `${h}h`));
-  // conveyor
-  for (let x = -148; x <= -8; x += 35) out.push(box(x, -88, 3, 14, 0, 12, { tone: 'lo' }));
-  out.push(box(-154, -89, 158, 16, 12, 4, { tone: 'mid' }));
-  out.push(L(Array.from({ length: 26 }, (_, i) => k.segment([-150 + i * 6, -89, 16], [-150 + i * 6, -73, 16], P)).join(''), { tone: 'faint' }));
-  out.push(box(-92, -95, 5, 5, 0, 38, { tone: 'mid' }));
+  for (let h = 6; h < 22; h += 3) out.push(text(colX(h), BOARD.z + BOARD.h - 7, `${h}h`));
   return out.join('');
 }
 
-function dockFront() {
-  const out = [box(-92, -71, 5, 5, 0, 38, { tone: 'mid' }), box(-93, -96, 7, 31, 38, 7, { tone: 'hi' })];
-  out.push(box(-160, -54, 165, 15, 0, 11, { tone: 'mid' }));
-  DOCKS.forEach((x, i) => {
-    for (const dx of [-17, 14]) out.push(box(x + dx, -40, 3, 3, 0, 18, { tone: 'lo' }));
-    out.push(k.faceTextSvg(k.topMatrix([x - 5, -44], 11, P), `D${i + 1}`, { size: 8, tone: 'hi' }));
-  });
+function conveyor() {
+  const out = [];
+  for (let x = -172; x <= 10; x += 36) out.push(box(x, -90, 3, 14, 0, 11, { tone: 'lo' }));
+  out.push(box(-178, -91, 196, 16, 11, 4, { tone: 'mid' }));
+  out.push(L(Array.from({ length: 32 }, (_, i) => k.segment([-174 + i * 6, -91, 15], [-174 + i * 6, -75, 15], P)).join(''), { tone: 'faint' }));
   return out.join('');
 }
 
 // A truck built around (0,0), cab towards +y.
-function truckSvg(t) {
-  const tall = { van: 14, rigid: 25, reefer: 22, adr: 19 }[t.kind];
+function truckSvg(id, kind) {
+  const tall = { van: 14, rigid: 25, reefer: 22, adr: 19, in: 27 }[kind];
   const wheel = (x, y) => box(x, y, 4, 9, 0, 8, { tone: 'lo' }, 3);
   const out = [wheel(-12, -20), wheel(-12, 11), box(-9, -24, 18, 47, 4, 4, { tone: 'lo' }), wheel(8, -20), wheel(8, 11)];
   out.push(box(-11, -24, 22, 31, 8, tall, { tone: 'hi' }));
   out.push(L([-17, -10, -3].map((y) => k.segment([11, y, 10], [11, y, 6 + tall], P)).join(''), { tone: 'faint' }));
-  if (t.kind === 'reefer') out.push(box(-7, 1, 14, 7, 8 + tall, 6, { tone: 'mid' }));
-  if (t.kind === 'adr') out.push(`<path d="${poly([[11.2, -10, 24], [11.2, -5, 19], [11.2, -10, 14], [11.2, -15, 19]])}" fill="${COLORS.express}"/>`);
+  if (kind === 'reefer') out.push(box(-7, 1, 14, 7, 8 + tall, 6, { tone: 'mid' }));
+  if (kind === 'adr') out.push(`<path d="${poly([[11.2, -10, 24], [11.2, -5, 19], [11.2, -10, 14], [11.2, -15, 19]])}" fill="${COLORS.express}"/>`);
+  const stripe = id === 'IN' ? '#3d4654' : id.startsWith('R') ? STATUS_COLORS.temp : null;
+  if (stripe) out.push(`<path d="${poly([[11.3, -24, 12], [11.3, 7, 12], [11.3, 7, 17], [11.3, -24, 17]])}" fill="${stripe}"/>`);
   out.push(box(-10, 9, 20, 15, 8, 13, { tone: 'mid' }, 3));
   out.push(`<path class="glass" d="${poly([[-7, 24.2, 13], [7, 24.2, 13], [7, 24.2, 19], [-7, 24.2, 19]])}"/>`);
-  out.push(k.dotsSvg([pt([-7, 24.3, 10]), pt([7, 24.3, 10])], { size: 1 }));
-  out.push(k.faceTextSvg(k.topMatrix([-6, -10], 8 + tall, P), t.id, { size: 8, tone: 'hi' }));
+  out.push(floorText(0, -9, 8 + tall, id));
   return out.join('');
 }
 
-const lerp = (a, b, f) => a + (b - a) * Math.min(1, Math.max(0, f));
-
-// Where a truck is at a given hour, from its trips of the day.
-function placeTruck(id, hour, trips) {
-  const home = BAYS[id];
-  for (const t of trips) {
-    const dock = DOCKS[t.dock];
-    if (hour >= t.start - 0.4 && hour < t.start) return { x: lerp(home, dock, (hour - t.start + 0.4) / 0.4), y: PARK_Y + 28 * Math.sin(Math.PI * (hour - t.start + 0.4) / 0.4), o: 1 };
-    if (hour >= t.start && hour < t.depart) return { x: dock, y: PARK_Y, o: 1 };
-    if (hour >= t.depart && hour < t.depart + 0.7) {
-      const f = (hour - t.depart) / 0.7;
-      return { x: dock, y: lerp(PARK_Y, GATE_Y, f), o: 1 - Math.max(0, f - 0.6) / 0.4 };
-    }
-    if (hour >= t.depart + 0.7 && hour < t.end - 0.6) return { x: dock, y: GATE_Y, o: 0 };
-    if (hour >= t.end - 0.6 && hour < t.end) {
-      const f = (hour - t.end + 0.6) / 0.6;
-      return { x: home, y: lerp(GATE_Y, PARK_Y, f), o: Math.min(1, f * 2.5) };
-    }
-  }
-  return { x: home, y: PARK_Y, o: 1 };
+// A worker built around (0,0). Vest = job, helmet = how the shift was filled.
+function personSvg(p) {
+  const round = (r, z, h, style) => S(k.cylinder(0, 0, r, z, h, P, 14), style);
+  const out = [round(2.6, 0, 7, { tone: 'lo' }), tinted(ROLE_COLORS[p.role], round(3.8, 7, 9, { tone: 'hi' })), round(2.5, 16, 4, { tone: 'hi' }),
+    tinted(STATUS_COLORS[p.status], round(3.1, 20, 2, { tone: 'hi' }))];
+  if ((p.role === 'unload' || p.role === 'load')) out.push(`<g data-carry>${tinted('#c8a165', box(-3.5, 3, 7, 5, 8, 6, { tone: 'hi' }))}</g>`);
+  if (p.role === 'supervisor') out.push(box(2, 3, 5, 2, 9, 7, { tone: 'hi' }));
+  return out.join('');
 }
 
-export default function Hub({ trips, day, broken, t }) {
+export default function Hub({ plan, day, t }) {
   const svg = useRef(null);
   const clock = useRef(null);
   const still = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
   const [playing, setPlaying] = useState(!still);
-  const hour = useRef(still ? 12 : RULES.open);
-  const today = useMemo(() => trips.filter((x) => x.day === day), [trips, day]);
+  const hour = useRef(still ? 10 : 5);
+
+  const data = useMemo(() => {
+    const trips = plan.trips.filter((x) => x.day === day);
+    const truckIds = ['T1', 'T2', 'T3', 'T4', 'T5', ...['R1', 'R2'].filter((id) => trips.some((x) => x.truck === id))];
+    const roster = plan.roster.filter((x) => x.day === day);
+    return { trips, truckIds, roster, end: Math.min(HOURS[1], Math.max(19, ...trips.map((x) => x.end))) };
+  }, [plan, day]);
+  const broken = plan.broken(day);
 
   const markup = useMemo(() => {
-    const tiles = today.map((trip, n) => {
-      const i = TRUCKS.findIndex((x) => x.id === trip.truck), z = rowZ(i) + 1.2, y = BOARD.face + 0.2;
-      return `<path data-tile="${n}" fill="${COLORS[trip.job.type]}" d="${poly([[colX(trip.start), y, z], [colX(trip.end) - 0.8, y, z], [colX(trip.end) - 0.8, y, z + ROW - 2.4], [colX(trip.start), y, z + ROW - 2.4]])}"/>`;
+    const row = (BOARD.h - 14) / data.truckIds.length;
+    const tiles = data.trips.map((trip, n) => {
+      const z = BOARD.z + BOARD.h - 9 - (data.truckIds.indexOf(trip.truck) + 1) * row + 1, y = BOARD.face + 0.2;
+      return `<path data-tile="${n}" fill="${COLORS[trip.job.type]}" d="${poly([[colX(trip.start), y, z], [colX(trip.end) - 0.8, y, z], [colX(trip.end) - 0.8, y, z + row - 2], [colX(trip.start), y, z + row - 2]])}"/>`;
     }).join('');
-    const parcels = Array.from({ length: 7 }, (_, i) => `<g data-parcel="${i}">${box(-152, -85, 9, 9, 16, i % 3 === 0 ? 10 : 7, { tone: 'hi', lit: i % 3 === 0 })}</g>`).join('');
-    const cone = broken ? [[56, 26], [84, 26]].map(([x, y]) => S(k.cylinder(x, y, 3.5, 0, 1.5, P, 16), { tone: 'lo' }) + `<path d="${poly([[x - 2.5, y, 1.5], [x, y, 13], [x + 2.5, y, 1.5]])}" fill="${COLORS.express}"/>`).join('') : '';
-    const trucks = TRUCKS.map((x) => `<g data-truck="${x.id}" class="${broken && x.id === 'T2' ? 'broken' : ''}">${truckSvg(x)}</g>`).join('');
-    return `${scenery()}<g>${tiles}</g><path data-now class="now"/><g data-parcels>${parcels}</g>${dockFront()}<g data-trucks>${trucks}</g>${cone}`;
-  }, [today, broken]);
+    const parcels = Array.from({ length: 9 }, (_, i) => `<g data-parcel="${i}">${tinted('#c8a165', box(-176, -87, 9, 9, 15, i % 3 === 0 ? 10 : 7, { tone: 'hi' }))}</g>`).join('');
+    const posts = new Map(data.roster.map((e) => [`P-${e.id}`, e]));
+    const people = (filter) => [...posts].filter(([, e]) => filter(e)).map(([id, e]) => `<g data-id="${id}">${personSvg(e)}</g>`).join('');
+    const trucks = [...data.truckIds, 'IN'].map((id) => {
+      const kind = id === 'IN' ? 'in' : id === 'T1' || id === 'T5' ? 'van' : id === 'T4' ? 'adr' : id === 'T3' || id === 'R1' ? 'reefer' : 'rigid';
+      return `<g data-id="${id}" class="${broken && id === 'T2' ? 'broken' : ''}">${truckSvg(id, kind)}</g>`;
+    }).join('');
+    // cones stand beside the broken truck's lane markings, never on another lane
+    const cones = broken ? [-13, 13].map((dx) => { const x = LANE.bays.T2 + dx; return S(k.cylinder(x, 30, 2, 0, 1.2, P, 12), { tone: 'lo' }) + `<path d="${poly([[x - 1.8, 30, 1.2], [x, 30, 10], [x + 1.8, 30, 1.2]])}" fill="${COLORS.express}"/>`; }).join('') : '';
+    return `${backdrop(data.truckIds)}<g>${tiles}</g><path data-now class="now"/><g>${people((e) => e.role === 'sort')}</g>${conveyor()}<g>${parcels}</g><g data-front>${people((e) => e.role !== 'sort')}${trucks}</g>${cones}`;
+  }, [data, broken]);
 
   useEffect(() => {
     const root = svg.current;
-    const group = root.querySelector('[data-trucks]');
-    const trucks = TRUCKS.map((x) => ({ id: x.id, el: root.querySelector(`[data-truck="${x.id}"]`) }));
+    const front = root.querySelector('[data-front]');
+    const nodes = new Map([...root.querySelectorAll('[data-id]')].map((el) => [el.dataset.id, el]));
     const tiles = [...root.querySelectorAll('[data-tile]')];
     const parcels = [...root.querySelectorAll('[data-parcel]')];
     const now = root.querySelector('[data-now]');
     let order = '', raf, last, visible = true;
 
     const draw = () => {
-      const h = hour.current;
-      const placed = trucks.map((x) => ({ ...x, ...placeTruck(x.id, h, today.filter((a) => a.truck === x.id)) }));
-      placed.forEach((x) => {
-        x.el.setAttribute('transform', k.translateAlong(P, [x.x, x.y, 0]));
-        x.el.style.opacity = x.o;
-      });
-      placed.sort((a, b) => k.depthOf([a.x, a.y, 0], P) - k.depthOf([b.x, b.y, 0], P));
-      const next = placed.map((x) => x.id).join();
-      if (next !== order) { order = next; placed.forEach((x) => group.appendChild(x.el)); }
-      tiles.forEach((el, n) => { el.style.opacity = h >= today[n].start ? 1 : 0; });
-      parcels.forEach((el, i) => el.setAttribute('transform', k.translateAlong(P, [(h * 55 + i * 21) % 146, 0, 0])));
-      now.setAttribute('d', k.segment([colX(h), BOARD.face + 0.4, BOARD.z + 4], [colX(h), BOARD.face + 0.4, BOARD.z + BOARD.h - 8], P));
-      if (clock.current) {
-        clock.current.textContent = hhmm(Math.floor(h * 12) / 12);
-        clock.current.nextElementSibling.value = h;
+      const h = Math.min(hour.current, data.end);
+      const { trucks, people } = scene(h, data);
+      const shown = new Set();
+      for (const item of [...trucks, ...people]) {
+        const el = nodes.get(item.id);
+        if (!el) continue;
+        shown.add(item.id);
+        el.setAttribute('transform', k.translateAlong(P, [item.x, item.y, 0]));
+        el.style.opacity = item.o;
+        const carry = el.querySelector('[data-carry]');
+        if (carry) carry.style.display = item.busy ? '' : 'none';
       }
+      nodes.forEach((el, id) => { el.style.display = shown.has(id) ? '' : 'none'; });
+      const sorted = paintOrder([...trucks, ...people.filter((p) => p.role !== 'sort')]);
+      const next = sorted.map((x) => x.id).join();
+      if (next !== order) { order = next; sorted.forEach((x) => nodes.get(x.id) && front.appendChild(nodes.get(x.id))); }
+      tiles.forEach((el, n) => { el.style.opacity = h >= data.trips[n].start ? 1 : 0.12; });
+      parcels.forEach((el, i) => el.setAttribute('transform', k.translateAlong(P, [(h * 40 + i * 21) % 184, 0, 0])));
+      now.setAttribute('d', k.segment([colX(h), BOARD.face + 0.4, BOARD.z + 3], [colX(h), BOARD.face + 0.4, BOARD.z + BOARD.h - 9], P));
+      clock.current.textContent = hhmm(Math.floor(h * 12) / 12);
+      clock.current.nextElementSibling.value = h;
     };
 
     const tick = (time) => {
       if (playing && visible && last !== undefined) {
-        hour.current += Math.min(0.05, (time - last) / 1000) * 0.55;
-        if (hour.current > RULES.close) hour.current = RULES.open;
+        hour.current += Math.min(0.05, (time - last) / 1000) * 0.4;
+        if (hour.current > data.end) hour.current = 4.5;
         draw();
       }
       last = time;
@@ -163,15 +163,20 @@ export default function Hub({ trips, day, broken, t }) {
     draw();
     raf = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(raf); io.disconnect(); };
-  }, [markup, today, playing]);
+  }, [markup, data, playing]);
 
   return (
     <figure className="card iso" data-theme="light">
+      <ul className="legend">
+        {Object.entries(ROLE_COLORS).map(([role, color]) => <li key={role}><i style={{ background: color }} />{t.roles[role]}</li>)}
+        <li className="sep">{t.helmet}</li>
+        {['overtime', 'recall', 'temp'].map((s) => <li key={s}><i style={{ background: STATUS_COLORS[s] }} />{t.status[s]}</li>)}
+      </ul>
       <svg ref={svg} className="iso-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t.figureLabel} dangerouslySetInnerHTML={{ __html: markup }} />
       <div className="player">
         <button type="button" onClick={() => setPlaying(!playing)}>{playing ? t.pause : t.play}</button>
         <output ref={clock} />
-        <input type="range" min={RULES.open} max={RULES.close} step="0.05" defaultValue={hour.current} aria-label={t.hour}
+        <input type="range" min="4.5" max={data.end} step="0.02" defaultValue={hour.current} aria-label={t.hour}
           onChange={(e) => { setPlaying(false); hour.current = Number(e.target.value); svg.current.redraw(); }} />
       </div>
       <figcaption>{t.figureCaption}</figcaption>

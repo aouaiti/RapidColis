@@ -1,15 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import Hub from './Hub.jsx';
 import { ChainDiagram, BuildDiagram, Gantt, TripTable, LoadChart, HoursChart, Legend } from './charts.jsx';
-import { buildSchedule } from './schedule.js';
+import Roster, { Solutions } from './Roster.jsx';
+import { buildSchedule, SCENARIOS } from './schedule.js';
 import { STRINGS } from './i18n.js';
 
 export default function App() {
   const [lang, setLang] = useState(() => localStorage.getItem('lang') || (navigator.language.startsWith('fr') ? 'fr' : 'en'));
   const [day, setDay] = useState(0);
-  const [broken, setBroken] = useState(false);
+  const [scenario, setScenario] = useState({});
   const t = STRINGS[lang];
-  const { trips, unserved, week } = useMemo(() => buildSchedule({ breakdown: broken }), [broken]);
+  const plan = useMemo(() => buildSchedule(scenario), [scenario]);
+  const { trips, week } = plan;
+  const toggle = (key, on) => {
+    setScenario({ ...scenario, [key]: on });
+    if (on) setDay({ breakdown: 2, driverSick: 2, staffSick: 3, supervisorSick: 3, peak: 4 }[key]);
+  };
 
   useEffect(() => {
     localStorage.setItem('lang', lang);
@@ -18,10 +24,10 @@ export default function App() {
   }, [lang, t]);
 
   const stats = [
-    [t.served, `${trips.length} / ${trips.length + unserved.length}`],
-    [t.rounds, trips.filter((a) => a.day === day).length + ` · ${t.days[day]}`],
-    [t.hours, `${Object.values(week).reduce((s, v) => s + v, 0)} h`],
-    [t.missed, unserved.length],
+    [t.served, `${plan.served} / ${plan.orders}`],
+    [t.overtime, `${plan.overtime} h`],
+    [t.recalls, trips.filter((a) => a.fixes.includes('recall')).length + plan.shortages.filter((a) => a.fix === 'recall').length],
+    [t.rentals, trips.filter((a) => a.fixes.includes('rental')).length + plan.shortages.filter((a) => a.fix === 'temp').length],
   ];
 
   return (
@@ -38,20 +44,19 @@ export default function App() {
         <div role="group" aria-label={t.day}>
           {t.days.map((d, i) => <button key={d} type="button" aria-pressed={day === i} onClick={() => setDay(i)}>{d}</button>)}
         </div>
-        <label><input type="checkbox" checked={broken} onChange={(e) => { setBroken(e.target.checked); if (e.target.checked && day < 2) setDay(2); }} /> {t.breakdown}</label>
       </div>
+
+      <fieldset className="scenarios">
+        <legend>{t.scenarioTitle}</legend>
+        {SCENARIOS.map((key) => <label key={key}><input type="checkbox" checked={!!scenario[key]} onChange={(e) => toggle(key, e.target.checked)} /> {t.scenarios[key]}</label>)}
+      </fieldset>
 
       <dl className="stats">{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
 
-      <section><h2>{t.hubTitle}</h2><Legend t={t} /><Hub trips={trips} day={day} broken={broken && day >= 2} t={t} /></section>
-      <section><h2>{t.ganttTitle}</h2><Legend t={t} /><div className="card"><Gantt t={t} trips={trips} day={day} broken={broken && day >= 2} /><TripTable t={t} trips={trips} /></div></section>
-      {unserved.length > 0 && (
-        <section className="warning">
-          <h2>⚠ {t.missedTitle}</h2>
-          <p>{t.missedWhy}</p>
-          <ul>{unserved.map((j) => <li key={j.id}>{t.days[j.day]} · {j.zone} · {t.types[j.type]} · {j.kg} kg · {j.m3} m³</li>)}</ul>
-        </section>
-      )}
+      <section><h2>{t.hubTitle}</h2><Legend t={t} /><Hub plan={plan} day={day} t={t} /></section>
+      <section><h2>{t.rosterTitle}</h2><Roster plan={plan} day={day} setDay={setDay} t={t} /></section>
+      <section><h2>{t.ganttTitle} — {t.days[day]}</h2><Legend t={t} /><div className="card"><Gantt t={t} plan={plan} day={day} /><TripTable t={t} trips={trips} /></div></section>
+      <section><h2>{t.solutionsTitle}</h2><Solutions plan={plan} t={t} /></section>
       <section><h2>{t.chainTitle}</h2><div className="card"><ChainDiagram t={t} /></div></section>
       <section><h2>{t.buildTitle}</h2><div className="card"><BuildDiagram t={t} /></div><p className="note">{t.note}</p></section>
       <section className="two">

@@ -15,33 +15,40 @@ const Arrow = ({ d }) => <path d={d} className="arrow" markerEnd="url(#head)" />
 const Head = () => <defs><marker id="head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" /></marker></defs>;
 
 export function ChainDiagram({ t }) {
+  const x = (i) => 4 + i * 127;
   return (
-    <div className="scroll"><svg viewBox="0 0 880 130" className="diagram" role="img" aria-label={t.chainTitle}>
+    <div className="scroll"><svg viewBox="0 0 880 200" className="diagram" role="img" aria-label={t.chainTitle}>
       <Head />
-      {t.chain.map((label, i) => <Box key={label} x={4 + i * 150} y={16} w={122} h={48} label={label} accent={i === 2} />)}
-      {t.chain.slice(1).map((label, i) => <Arrow key={label} d={`M${126 + i * 150} 40H${152 + i * 150}`} />)}
-      <Arrow d="M815 64V94H365V68" />
-      <text x="590" y="112" textAnchor="middle" className="muted">{t.returns}</text>
+      <rect x={x(2) - 6} y="6" width={3 * 127 - 5} height="106" rx="8" className="zone" />
+      <text x={x(3) + 55} y="22" textAnchor="middle" className="muted">{t.supervised}</text>
+      {t.chain.map((label, i) => <g key={label}><Box x={x(i)} y={34} w={110} h={48} label={label} accent={i >= 2 && i <= 4} /><text x={x(i) + 55} y="100" textAnchor="middle" className="muted">{t.who[i]}</text></g>)}
+      {t.chain.slice(1).map((label, i) => <Arrow key={label} d={`M${x(i) + 110} 58H${x(i + 1) - 2}`} />)}
+      <Arrow d={`M${x(6) + 55} 106V156H${x(3) + 55}V116`} />
+      <text x={x(5)} y="178" textAnchor="middle" className="muted">{t.returns}</text>
     </svg></div>
   );
 }
 
 export function BuildDiagram({ t }) {
   return (
-    <div className="scroll"><svg viewBox="0 0 880 270" className="diagram" role="img" aria-label={t.buildTitle}>
+    <div className="scroll"><svg viewBox="0 0 880 340" className="diagram" role="img" aria-label={t.buildTitle}>
       <Head />
       {t.inputs.map((label, i) => (
         <g key={label}>
-          <Box x={4} y={8 + i * 52} w={130} h={40} label={label} />
-          <Arrow d={`M134 ${28 + i * 52}H160V106H182`} />
+          <Box x={4} y={8 + i * 44} w={130} h={36} label={label} />
+          <Arrow d={`M134 ${26 + i * 44}H160V114H182`} />
         </g>
       ))}
-      {t.steps.map((label, i) => <Box key={label} x={184 + i * 136} y={80} w={112} h={52} label={label} accent={i === 2} />)}
-      {[0, 1, 2].map((i) => <Arrow key={i} d={`M${296 + i * 136} 106H${318 + i * 136}`} />)}
-      <Arrow d="M704 106H728" />
-      <Box x={730} y={80} w={146} h={52} label={t.output} accent />
-      <Arrow d="M803 132V240H240V136" />
-      <text x="520" y="260" textAnchor="middle" className="muted">{t.replan}</text>
+      {t.steps.map((label, i) => <Box key={label} x={184 + i * 136} y={88} w={112} h={52} label={label} accent={i === 2} />)}
+      {[0, 1, 2].map((i) => <Arrow key={i} d={`M${296 + i * 136} 114H${318 + i * 136}`} />)}
+      <Arrow d="M704 114H728" />
+      <Box x={730} y={88} w={146} h={52} label={t.output} accent />
+      <text x="184" y="232" className="muted">{t.ladderTitle}</text>
+      {t.ladder.map((label, i) => <Box key={label} x={184 + i * 140} y={242} w={118} h={50} label={label} accent={i === 1} />)}
+      {t.ladder.slice(1).map((label, i) => <Arrow key={label} d={`M${302 + i * 140} 267H${322 + i * 140}`} />)}
+      <Arrow d="M512 140V239" />
+      <Arrow d="M803 140V324H243V296" />
+      <text x="560" y="318" textAnchor="middle" className="muted">{t.replan}</text>
     </svg></div>
   );
 }
@@ -52,18 +59,22 @@ export function Legend({ t }) {
 
 const name = (id) => DRIVERS.find((d) => d.id === id).name;
 
-export function Gantt({ t, trips, day, broken }) {
-  const x = (h) => 52 + ((h - RULES.open) / (RULES.close - RULES.open)) * 820;
+export function Gantt({ t, plan, day }) {
+  const trips = plan.trips.filter((a) => a.day === day);
+  const rows = TRUCKS.filter((truck) => !truck.rental || trips.some((a) => a.truck === truck.id));
+  const x = (h) => 52 + ((h - RULES.open) / (RULES.extClose - RULES.open)) * 820;
+  const height = 24 + rows.length * 44;
   return (
-    <div className="scroll"><svg viewBox="0 0 880 244" className="chart" role="img" aria-label={t.ganttTitle}>
-      {Array.from({ length: RULES.close - RULES.open + 1 }, (_, i) => RULES.open + i).map((h) => (
-        <g key={h}><line x1={x(h)} x2={x(h)} y1="18" y2="244" className="grid" /><text x={x(h)} y="12" textAnchor="middle" className="muted">{h}h</text></g>
+    <div className="scroll"><svg viewBox={`0 0 880 ${height}`} className="chart" role="img" aria-label={t.ganttTitle}>
+      <rect x={x(RULES.close)} y="18" width={x(RULES.extClose) - x(RULES.close)} height={height - 18} className="late-zone" />
+      {Array.from({ length: RULES.extClose - RULES.open + 1 }, (_, i) => RULES.open + i).map((h) => (
+        <g key={h}><line x1={x(h)} x2={x(h)} y1="18" y2={height} className="grid" /><text x={x(h)} y="12" textAnchor="middle" className="muted">{h}h</text></g>
       ))}
-      {TRUCKS.map((truck, i) => (
+      {rows.map((truck, i) => (
         <g key={truck.id} transform={`translate(0 ${24 + i * 44})`}>
-          <text x="4" y="22">{truck.id}</text>
-          {broken && truck.id === 'T2' && <text x={x(12.5)} y="22" textAnchor="middle" className="muted">{t.out}</text>}
-          {trips.filter((a) => a.day === day && a.truck === truck.id).map((a) => (
+          <text x="4" y="22">{truck.id}{truck.rental ? ' *' : ''}</text>
+          {plan.broken(day) && truck.id === 'T2' && <text x={x(12.5)} y="22" textAnchor="middle" className="muted">{t.out}</text>}
+          {trips.filter((a) => a.truck === truck.id).map((a) => (
             <g key={a.job.id} tabIndex="0" className="bar">
               <title>{`${a.job.zone} · ${t.types[a.job.type]} · ${name(a.driver)} · ${a.job.kg} kg · ${hhmm(a.start)}–${hhmm(a.end)} · D${a.dock + 1}`}</title>
               <rect x={x(a.start) + 1} y="3" width={x(a.end) - x(a.start) - 2} height="30" rx="4" fill={COLORS[a.job.type]} />
@@ -113,15 +124,16 @@ export function LoadChart({ t, trips }) {
 }
 
 export function HoursChart({ t, week }) {
+  const people = DRIVERS.filter((d) => !d.temp || week[d.id] > 0);
   return (
-    <svg viewBox="0 0 420 220" className="chart" role="img" aria-label={t.hoursTitle}>
-      {DRIVERS.map((d, i) => (
+    <svg viewBox={`0 0 420 ${10 + people.length * 30}`} className="chart" role="img" aria-label={t.hoursTitle}>
+      {people.map((d, i) => (
         <g key={d.id} className="bar">
           <title>{`${d.name} : ${week[d.id]} h`}</title>
-          <text x="0" y={24 + i * 33}>{d.name}</text>
-          <rect x="70" y={12 + i * 33} width="300" height="16" rx="4" className="track" />
-          <rect x="70" y={12 + i * 33} width={(300 * week[d.id]) / RULES.weekDrive} height="16" rx="4" fill={COLORS.standard} />
-          <text x="378" y={25 + i * 33}>{week[d.id]} h</text>
+          <text x="0" y={20 + i * 30}>{d.name}</text>
+          <rect x="70" y={8 + i * 30} width="300" height="16" rx="4" className="track" />
+          <rect x="70" y={8 + i * 30} width={(300 * week[d.id]) / RULES.weekDrive} height="16" rx="4" fill={COLORS.standard} />
+          <text x="378" y={21 + i * 30}>{week[d.id]} h</text>
         </g>
       ))}
     </svg>
